@@ -1,0 +1,108 @@
+import CoreGraphics
+import Foundation
+
+/// De dónde salen las fotos del widget.
+enum PhotoSource: String, Codable {
+    case library   // toda la biblioteca
+    case albums    // solo los álbumes elegidos
+}
+
+/// Ajustes que elige el usuario en la app. El widget los lee de `config.json`.
+struct WidgetConfig: Codable, Equatable {
+    var source = PhotoSource.library
+    var selectedAlbumIDs: [String] = []
+    var poolSize = 200          // fotos en memoria
+    var intervalMinutes = 30    // cada cuánto cambia la foto del widget
+    var refreshHours = 24       // cada cuánto se eligen fotos nuevas; 0 = solo a mano
+    var balanceAlbums = true
+    var excludeScreenshots = true
+    var showCaption = true
+    var showNextButton = true
+
+    init() {}
+
+    // Si al archivo le falta algún ajuste (por ejemplo, uno que se añadió en una versión
+    // posterior), ese toma su valor por defecto y los demás se conservan.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let defaults = WidgetConfig()
+        source = try c.decodeIfPresent(PhotoSource.self, forKey: .source) ?? defaults.source
+        selectedAlbumIDs = try c.decodeIfPresent([String].self, forKey: .selectedAlbumIDs) ?? defaults.selectedAlbumIDs
+        poolSize = try c.decodeIfPresent(Int.self, forKey: .poolSize) ?? defaults.poolSize
+        intervalMinutes = try c.decodeIfPresent(Int.self, forKey: .intervalMinutes) ?? defaults.intervalMinutes
+        refreshHours = try c.decodeIfPresent(Int.self, forKey: .refreshHours) ?? defaults.refreshHours
+        balanceAlbums = try c.decodeIfPresent(Bool.self, forKey: .balanceAlbums) ?? defaults.balanceAlbums
+        excludeScreenshots = try c.decodeIfPresent(Bool.self, forKey: .excludeScreenshots) ?? defaults.excludeScreenshots
+        showCaption = try c.decodeIfPresent(Bool.self, forKey: .showCaption) ?? defaults.showCaption
+        showNextButton = try c.decodeIfPresent(Bool.self, forKey: .showNextButton) ?? defaults.showNextButton
+    }
+
+    /// Hay de dónde sacar fotos.
+    var isReady: Bool { source == .library || !selectedAlbumIDs.isEmpty }
+
+    /// Cada cuánto se renuevan las fotos en memoria, o `nil` si solo se hace con «Mezclar».
+    var refreshInterval: TimeInterval? {
+        refreshHours > 0 ? TimeInterval(refreshHours) * 3600 : nil
+    }
+
+    /// Cambios que obligan a elegir fotos nuevas. Los demás solo recargan el widget.
+    func needsNewPool(comparedTo old: WidgetConfig) -> Bool {
+        if source != old.source || poolSize != old.poolSize || excludeScreenshots != old.excludeScreenshots {
+            return true
+        }
+        // La selección de álbumes solo cuenta en el modo «Álbumes que elija».
+        return source == .albums
+            && (Set(selectedAlbumIDs) != Set(old.selectedAlbumIDs) || balanceAlbums != old.balanceAlbums)
+    }
+}
+
+/// Lo único que cambia el propio widget: cuántas veces se pulsó «siguiente».
+struct WidgetState: Codable {
+    var offset = 0
+}
+
+/// Las fotos que hay ahora en rotación.
+struct Manifest: Codable {
+    var items: [PhotoItem]
+    var generatedAt: Date
+    var source: PhotoSource?   // con qué modo se eligieron
+}
+
+/// Una foto ya exportada a la carpeta compartida, con lo necesario para encuadrarla.
+struct PhotoItem: Codable, Hashable, Identifiable {
+    var id: String          // localIdentifier del PHAsset
+    var file: String        // nombre del JPEG dentro de Photos/
+    var date: Date?
+    var album: String       // tus álbumes donde está la foto, o "" si no está en ninguno
+    var width: Int
+    var height: Int
+    var focusX: Double      // punto que conviene centrar (0…1), por si no hay caras ni sujeto
+    var focusY: Double
+    var faces: NormRect?    // caras principales (o mascotas, si no hay personas)
+    var subject: NormRect?  // todo lo importante: personas, mascotas u objeto principal
+
+    var fileURL: URL { AppGroup.photosDir.appendingPathComponent(file) }
+
+    /// Pie de foto: el álbum y debajo la fecha. Si no está en ningún álbum, solo la fecha.
+    var caption: (title: String, subtitle: String?) {
+        let day = date?.formatted(.dateTime.day().month(.wide).year())
+        return album.isEmpty ? (day ?? "", nil) : (album, day)
+    }
+}
+
+/// Rectángulo en proporciones de la foto (0…1), con el origen arriba a la izquierda.
+struct NormRect: Codable, Hashable {
+    var x, y, w, h: Double
+}
+
+extension NormRect {
+    init(_ rect: CGRect) {
+        let r = rect.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+        self.init(x: r.minX, y: r.minY, w: r.width, h: r.height)
+    }
+
+    /// El mismo rectángulo en píxeles de una imagen de `width` × `height`.
+    func scaled(width: Double, height: Double) -> CGRect {
+        CGRect(x: x * width, y: y * height, width: w * width, height: h * height)
+    }
+}

@@ -1,0 +1,55 @@
+#!/bin/zsh
+# Builds FotoMix and installs it in /Applications.
+#
+#   ./install.sh
+#
+# Requires Xcode 26 or later and XcodeGen:  brew install xcodegen
+
+set -euo pipefail
+cd "${0:A:h}"
+
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+# Spotlight skips .noindex folders, so the build copy doesn't show up as a second FotoMix.
+DERIVED_DATA=build.noindex/DerivedData
+BUILT_APP=$DERIVED_DATA/Build/Products/Release/FotoMix.app
+
+if ! command -v xcodegen >/dev/null; then
+  echo "XcodeGen is missing. Install it with:  brew install xcodegen"
+  exit 1
+fi
+
+# First run: write your Team ID to Config/Local.xcconfig, taken from your development certificate.
+if [[ ! -f Config/Local.xcconfig ]]; then
+  team=$(security find-certificate -c "Apple Development" -p 2>/dev/null \
+    | openssl x509 -noout -subject 2>/dev/null \
+    | sed -n 's/.*OU *= *\([A-Z0-9]\{10\}\).*/\1/p' | head -1)
+  if [[ -z $team ]]; then
+    echo "Couldn't find an \"Apple Development\" certificate on this Mac."
+    echo "Open Xcode › Settings › Accounts, sign in with your Apple ID, click \"Manage Certificates…\""
+    echo "and add an Apple Development certificate. Then run this script again."
+    echo "(Or copy Config/Local.example.xcconfig to Config/Local.xcconfig and enter your Team ID by hand.)"
+    exit 1
+  fi
+  user=${USER:l}
+  print "DEVELOPMENT_TEAM = $team\nBUNDLE_ID_PREFIX = com.${user//[^a-z0-9]/}" > Config/Local.xcconfig
+  echo "Created Config/Local.xcconfig with your Team ID ($team)."
+fi
+
+echo "Building…"
+xcodegen generate --quiet
+xcodebuild -project FotoMix.xcodeproj -scheme FotoMix -configuration Release \
+  -destination "generic/platform=macOS" -derivedDataPath $DERIVED_DATA -quiet build
+
+echo "Installing in /Applications…"
+pkill -x FotoMix || true
+rm -rf /Applications/FotoMix.app
+ditto $BUILT_APP /Applications/FotoMix.app
+
+# Make sure macOS only knows about the copy in /Applications (otherwise Spotlight and the widget gallery show two).
+$LSREGISTER -u $BUILT_APP 2>/dev/null || true
+rm -rf $BUILT_APP
+$LSREGISTER -f /Applications/FotoMix.app
+
+sleep 1   # right after quitting the app, `open` sometimes fails
+open /Applications/FotoMix.app
+echo "Done. Add the widget: right-click the desktop › Edit Widgets… › FotoMix."

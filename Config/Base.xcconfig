@@ -1,0 +1,16 @@
+// Code signing and identifiers for FotoMix.
+//
+// You don't need to edit this file. Your own values go in Config/Local.xcconfig, which is
+// git-ignored (install.sh creates it on the first run, or copy Local.example.xcconfig).
+
+// Your Apple Team ID: 10 letters and digits. Find it in Xcode › Settings › Accounts.
+// The free personal team you get by signing in with your Apple ID works.
+DEVELOPMENT_TEAM =
+
+// Prefix for the app and widget bundle identifiers. Anything works; ideally something of yours.
+BUNDLE_ID_PREFIX = com.example
+
+// Folder shared by the app and the widget. On macOS it must start with the Team ID.
+APP_GROUP_ID = $(DEVELOPMENT_TEAM).$(BUNDLE_ID_PREFIX).FotoMix
+
+#include? "Local.xcconfig"
