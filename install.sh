@@ -20,16 +20,25 @@ fi
 
 # First run: write your Team ID to Config/Local.xcconfig, taken from your development certificate.
 if [[ ! -f Config/Local.xcconfig ]]; then
-  team=$(security find-certificate -c "Apple Development" -p 2>/dev/null \
-    | openssl x509 -noout -subject 2>/dev/null \
-    | sed -n 's/.*OU *= *\([A-Z0-9]\{10\}\).*/\1/p' | head -1)
-  if [[ -z $team ]]; then
+  # One line per team: "ABCDE12345 (Team name)".
+  teams=("${(@f)$(security find-certificate -a -c "Apple Development" -p 2>/dev/null \
+    | awk '/BEGIN CERT/{c=""} {c=c $0 "\n"} /END CERT/{cmd="openssl x509 -noout -subject"; printf "%s", c | cmd; close(cmd)}' \
+    | sed -n 's/.*OU *= *\([A-Z0-9]\{10\}\).*O *= *\([^,]*\).*/\1 (\2)/p' | sort -u)}")
+  teams=(${teams:#})   # drop the empty entry when there are none
+  if (( ${#teams} == 0 )); then
     echo "Couldn't find an \"Apple Development\" certificate on this Mac."
     echo "Open Xcode › Settings › Accounts, sign in with your Apple ID, click \"Manage Certificates…\""
     echo "and add an Apple Development certificate. Then run this script again."
     echo "(Or copy Config/Local.example.xcconfig to Config/Local.xcconfig and enter your Team ID by hand.)"
     exit 1
+  elif (( ${#teams} > 1 )); then
+    echo "You have certificates from more than one team:"
+    printf '  %s\n' "${teams[@]}"
+    echo "Copy Config/Local.example.xcconfig to Config/Local.xcconfig, put the one you want"
+    echo "in DEVELOPMENT_TEAM and run this script again."
+    exit 1
   fi
+  team=${teams[1]%% *}
   user=${USER:l}
   print "DEVELOPMENT_TEAM = $team\nBUNDLE_ID_PREFIX = com.${user//[^a-z0-9]/}" > Config/Local.xcconfig
   echo "Created Config/Local.xcconfig with your Team ID ($team)."
