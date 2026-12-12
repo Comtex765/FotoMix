@@ -55,7 +55,7 @@ Then:
    ./install.sh
    ```
 
-3. On the first run, the script finds your development certificate and creates `Config/Local.xcconfig` with your Team ID. If it can't find one, it tells you how to create it in Xcode.
+3. On the first run, the script finds your development certificate and creates `Config/Local.xcconfig` with your Team ID. If it can't find one, it tells you how to create it in Xcode. If you have certificates from more than one team, it lists them so you can pick one.
 4. FotoMix is installed in Applications and opens.
 
 Prefer Xcode? Copy `Config/Local.example.xcconfig` to `Config/Local.xcconfig`, fill in your Team ID, run `xcodegen generate` and open `FotoMix.xcodeproj`.
