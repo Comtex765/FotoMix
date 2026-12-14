@@ -21,7 +21,9 @@ struct PhotoWidgetView: View {
             .overlay {
                 Image(decorative: image, scale: 2)
                     .resizable()
-                    .widgetAccentedRenderingMode(.fullColor)   // que el modo tintado del escritorio no la decolore
+                    // Follows the system widget style: in color on the desktop, in grey like the
+                    // other widgets when macOS tints them (an app in front, or the Monochrome style).
+                    .widgetAccentedRenderingMode(.desaturated)
                     .scaledToFill()
             }
             .clipped()
